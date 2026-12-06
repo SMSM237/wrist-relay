@@ -5,7 +5,7 @@
 
 ## 다운로드
 
-[GitHub Releases](https://github.com/SMSM237/wrist-relay/releases)에서 **Wrist Ping v0.3.2**를 선택하세요.
+배포 파일은 [GitHub Releases](https://github.com/SMSM237/wrist-relay/releases)에 게시합니다. **Wrist Ping v0.3.2**의 변경 사항은 [릴리스 노트](docs/release-0.3.2.md)에서 확인할 수 있습니다.
 
 | 파일 | 설치 대상 | 용도 |
 | --- | --- | --- |
