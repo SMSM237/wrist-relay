@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="watch_app_name">Wrist Ping</string>
+    <string-array name="android_wear_capabilities">
+        <item>wrist_ping_strong_alert_v1</item>
+    </string-array>
+</resources>

@@ -2,7 +2,7 @@ package com.smsm.wristrelay.ui
 
 import com.smsm.wristrelay.data.ActiveCaptureSession
 import com.smsm.wristrelay.data.CapturedNotificationRecord
-import com.smsm.wristrelay.domain.NormalizedNotification
+import com.smsm.wristrelay.notifications.RelayDelivery
 import com.smsm.wristrelay.domain.SmartRule
 import com.smsm.wristrelay.notifications.NotificationAccessState
 import kotlinx.coroutines.flow.Flow
@@ -39,7 +39,7 @@ interface AppBackend {
 
     suspend fun deleteRule(ruleId: String)
 
-    fun sendWatchTest(rule: SmartRule, event: NormalizedNotification)
+    suspend fun sendWatchTest(bridgeOnly: Boolean): RelayDelivery
 
     fun recordWatchTestConfirmed()
 

@@ -19,7 +19,7 @@ class ManifestPolicyTest {
     @Test
     fun installedApplicationUsesPrivacyNeutralId() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertEquals("com.smsm.wristrelay.debug", context.packageName)
+        assertEquals("com.smsm.wristping.debug", context.packageName)
     }
 
     @Test

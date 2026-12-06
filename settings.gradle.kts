@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "WristRelay"
-include(":app")
+include(":app", ":watch")

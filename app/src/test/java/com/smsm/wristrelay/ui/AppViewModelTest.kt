@@ -6,6 +6,7 @@ import com.smsm.wristrelay.domain.NormalizedNotification
 import com.smsm.wristrelay.domain.SmartRule
 import com.smsm.wristrelay.domain.VibrationPreset
 import com.smsm.wristrelay.notifications.NotificationAccessState
+import com.smsm.wristrelay.notifications.RelayDelivery
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -56,7 +57,7 @@ class AppViewModelTest {
         assertFalse(viewModel.state.value.watchTestConfirmed)
 
         viewModel.sendWatchTest()
-        advanceTimeBy(10_000)
+        advanceTimeBy(5_000)
         runCurrent()
         assertEquals(1, backend.watchTests)
         viewModel.confirmWatchTest()
@@ -68,7 +69,7 @@ class AppViewModelTest {
     }
 
     @Test
-    fun watchTestWaitsTenSecondsSoPhoneCanBeLockedBeforePosting() = runTest(dispatcher) {
+    fun watchTestWaitsFiveSecondsSoPhoneCanBeLockedBeforePosting() = runTest(dispatcher) {
         val backend = FakeBackend()
         val viewModel = AppViewModel(backend, FIXED_CLOCK)
         viewModel.startCapture()
@@ -79,7 +80,7 @@ class AppViewModelTest {
             assertEquals(0, backend.watchTests)
             assertFalse(viewModel.state.value.watchTestSent)
 
-            advanceTimeBy(9_000)
+            advanceTimeBy(4_000)
             runCurrent()
             assertEquals(0, backend.watchTests)
 
@@ -93,6 +94,20 @@ class AppViewModelTest {
     }
 
     @Test
+    fun diagnosticsCanTestBridgeWithoutARuleAndReportsBlockedPhone() = runTest(dispatcher) {
+        val backend = FakeBackend().apply { testDelivery = RelayDelivery.PHONE_BLOCKED }
+        val viewModel = AppViewModel(backend, FIXED_CLOCK)
+        viewModel.navigate(AppScreen.DIAGNOSTICS)
+        viewModel.sendWatchTest(bridgeOnly = true)
+        assertEquals(5, viewModel.state.value.watchTestCountdownSeconds)
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertTrue(backend.lastBridgeOnly)
+        assertFalse(viewModel.state.value.watchTestSent)
+        assertTrue(viewModel.state.value.message.orEmpty().contains("게시하지 못했습니다"))
+    }
+
+    @Test
     fun changingRuleWhileTestIsPendingPreventsStaleNotification() = runTest(dispatcher) {
         val backend = FakeBackend()
         val viewModel = AppViewModel(backend, FIXED_CLOCK)
@@ -101,7 +116,7 @@ class AppViewModelTest {
         try {
             viewModel.sendWatchTest()
             viewModel.updateDraft { it.copy(name = "새 조건") }
-            advanceTimeBy(10_000)
+            advanceTimeBy(5_000)
             runCurrent()
 
             assertEquals(0, backend.watchTests)
@@ -129,7 +144,7 @@ class AppViewModelTest {
             )
         }
         viewModel.sendWatchTest()
-        advanceTimeBy(10_000)
+        advanceTimeBy(5_000)
         runCurrent()
         viewModel.confirmWatchTest()
 
@@ -163,7 +178,7 @@ class AppViewModelTest {
         assertEquals(SAVED_RULE.name, viewModel.state.value.draft?.name)
         viewModel.updateDraft { it.copy(name = "수정한 규칙", channelId = "new-channel", preset = VibrationPreset.LONG_ONCE) }
         viewModel.sendWatchTest()
-        advanceTimeBy(10_000)
+        advanceTimeBy(5_000)
         runCurrent()
         viewModel.confirmWatchTest()
         viewModel.saveRule()
@@ -220,7 +235,13 @@ class AppViewModelTest {
         }
         override suspend fun setRuleEnabled(ruleId: String, enabled: Boolean) = Unit
         override suspend fun deleteRule(ruleId: String) = Unit
-        override fun sendWatchTest(rule: SmartRule, event: NormalizedNotification) { watchTests += 1 }
+        var testDelivery = RelayDelivery.PHONE_POSTED
+        var lastBridgeOnly = false
+        override suspend fun sendWatchTest(bridgeOnly: Boolean): RelayDelivery {
+            watchTests += 1
+            lastBridgeOnly = bridgeOnly
+            return testDelivery
+        }
         override fun recordWatchTestConfirmed() { watchConfirmationRecorded = true }
         override fun lastWatchTestConfirmedAt(): Long? = null
     }

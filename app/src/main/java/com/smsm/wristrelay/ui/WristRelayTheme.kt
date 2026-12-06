@@ -9,15 +9,16 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import com.smsm.wristrelay.R
+import androidx.compose.ui.unit.sp
 
-val DeepNavy = Color(0xFF262721)
+val DeepNavy = Color(0xFF17171C)
 val NavySurface = Color(0xFFFFFFFF)
-val NavyRaised = Color(0xFFE8E4DC)
-val Mint = Color(0xFF97543C)
-val MintDark = Color(0xFF73402F)
-val Mist = Color(0xFFF7F5F0)
-val Muted = Color(0xFF5E605B)
-val Danger = Color(0xFFA72D3D)
+val NavyRaised = Color(0xFFE9EDF5)
+val Mint = Color(0xFF0062D0)
+val MintDark = Color(0xFF00499F)
+val Mist = Color(0xFFF2F2F7)
+val Muted = Color(0xFF595961)
+val Danger = Color(0xFFB3243A)
 
 val WantedSans = FontFamily(
     Font(R.font.wanted_sans_regular, FontWeight.Normal),
@@ -33,24 +34,24 @@ fun WristRelayTheme(
 ) {
     val colors = if (darkTheme) {
         darkColorScheme(
-            primary = Color(0xFFE6A990),
-            onPrimary = Color(0xFF321C15),
-            primaryContainer = Color(0xFF57382D),
-            onPrimaryContainer = Color(0xFFFFDDD0),
-            background = Color(0xFF1D1E1B),
-            onBackground = Color(0xFFF5F2EB),
-            surface = Color(0xFF292A26),
-            onSurface = Color(0xFFF5F2EB),
-            surfaceVariant = Color(0xFF383934),
-            onSurfaceVariant = Color(0xFFCBC9C1),
+            primary = Color(0xFF91C3FF),
+            onPrimary = Color(0xFF062D5B),
+            primaryContainer = Color(0xFF184579),
+            onPrimaryContainer = Color(0xFFDBEAFF),
+            background = Color(0xFF111216),
+            onBackground = Color(0xFFF6F7FA),
+            surface = Color(0xFF202127),
+            onSurface = Color(0xFFF6F7FA),
+            surfaceVariant = Color(0xFF2F3038),
+            onSurfaceVariant = Color(0xFFCDCED8),
             error = Color(0xFFFFB4AB),
         )
     } else {
         lightColorScheme(
             primary = Mint,
             onPrimary = Color.White,
-            primaryContainer = Color(0xFFF4DED3),
-            onPrimaryContainer = Color(0xFF5F3223),
+            primaryContainer = Color(0xFFDCEBFF),
+            onPrimaryContainer = Color(0xFF003F91),
             background = Mist,
             onBackground = DeepNavy,
             surface = NavySurface,
@@ -64,7 +65,7 @@ fun WristRelayTheme(
         colorScheme = colors,
         typography = MaterialTheme.typography.copy(
             displaySmall = MaterialTheme.typography.displaySmall.copy(fontFamily = WantedSans, fontWeight = FontWeight.Bold),
-            headlineLarge = MaterialTheme.typography.headlineLarge.copy(fontFamily = WantedSans, fontWeight = FontWeight.Bold),
+            headlineLarge = MaterialTheme.typography.headlineLarge.copy(fontFamily = WantedSans, fontWeight = FontWeight.Bold, fontSize = 36.sp, lineHeight = 42.sp, letterSpacing = (-1.05).sp),
             headlineMedium = MaterialTheme.typography.headlineMedium.copy(fontFamily = WantedSans, fontWeight = FontWeight.Bold),
             titleLarge = MaterialTheme.typography.titleLarge.copy(fontFamily = WantedSans, fontWeight = FontWeight.SemiBold),
             titleMedium = MaterialTheme.typography.titleMedium.copy(fontFamily = WantedSans, fontWeight = FontWeight.SemiBold),

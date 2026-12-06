@@ -9,10 +9,13 @@ import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.smsm.wristrelay.notifications.DirectWatchRelay
 import androidx.lifecycle.ViewModelProvider
 import com.smsm.wristrelay.ui.AppScreen
 import com.smsm.wristrelay.ui.AppViewModel
@@ -20,9 +23,6 @@ import com.smsm.wristrelay.ui.WristRelayApp
 
 class MainActivity : ComponentActivity() {
     private lateinit var appViewModel: AppViewModel
-    private val notificationPermission = registerForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { appViewModel.refreshReadiness() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         if (!BuildConfig.DEBUG) {
@@ -32,7 +32,7 @@ class MainActivity : ComponentActivity() {
         WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = true
         if (Build.VERSION.SDK_INT >= 27) {
             @Suppress("DEPRECATION")
-            window.navigationBarColor = Color.rgb(247, 245, 240)
+            window.navigationBarColor = Color.rgb(242, 242, 247)
             WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightNavigationBars = true
         }
 
@@ -44,6 +44,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val state by appViewModel.state.collectAsState()
+            var strongWatch by remember { mutableStateOf(DirectWatchRelay.enabled(this)) }
             WristRelayApp(
                 state = state,
                 onNavigate = appViewModel::navigate,
@@ -54,7 +55,8 @@ class MainActivity : ComponentActivity() {
                 onCancelCapture = appViewModel::cancelCapture,
                 onChooseCaptured = appViewModel::chooseCaptured,
                 onUpdateDraft = appViewModel::updateDraft,
-                onSendWatchTest = appViewModel::sendWatchTest,
+                onSendWatchTest = { appViewModel.sendWatchTest() },
+                onSendBridgeTest = { appViewModel.sendWatchTest(bridgeOnly = true) },
                 onConfirmWatchTest = appViewModel::confirmWatchTest,
                 onSaveRule = appViewModel::saveRule,
                 onSetRuleEnabled = appViewModel::setRuleEnabled,
@@ -66,6 +68,11 @@ class MainActivity : ComponentActivity() {
                 onOpenNotificationSettings = ::openNotificationSettings,
                 onShareDiagnostics = ::shareDiagnostics,
                 onDismissMessage = appViewModel::clearMessage,
+                strongWatch = strongWatch,
+                onStrongWatchChange = { enabled ->
+                    DirectWatchRelay.setEnabled(this, enabled)
+                    strongWatch = enabled
+                },
             )
         }
     }
@@ -77,10 +84,29 @@ class MainActivity : ComponentActivity() {
 
     private fun requestNotifications() {
         if (Build.VERSION.SDK_INT >= 33) {
-            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            @Suppress("DEPRECATION")
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATION_REQUEST)
+
         } else {
             openNotificationSettings()
         }
+    }
+
+    @Deprecated("Platform callback for the notification permission request")
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<String>,
+        grantResults: IntArray,
+    ) {
+        @Suppress("DEPRECATION")
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == NOTIFICATION_REQUEST && ::appViewModel.isInitialized) {
+            appViewModel.refreshReadiness()
+        }
+    }
+
+    private companion object {
+        const val NOTIFICATION_REQUEST = 101
     }
 
     private fun openListenerSettings() {

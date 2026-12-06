@@ -14,6 +14,8 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
+import com.smsm.wristrelay.notifications.RelayDelivery
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,6 +24,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+internal const val WATCH_TEST_DELAY_SECONDS = 5
 
 enum class AppScreen { HOME, CAPTURE, EDITOR, RULES, DIAGNOSTICS }
 
@@ -53,6 +57,7 @@ data class AppUiState(
     val listenerFailureType: String? = null,
     val watchTestSent: Boolean = false,
     val watchTestCountdownSeconds: Int = 0,
+    val watchTestSending: Boolean = false,
     val watchTestConfirmed: Boolean = false,
     val lastWatchTestConfirmedAt: Long? = null,
     val busy: Boolean = false,
@@ -187,22 +192,8 @@ class AppViewModel(
         }
     }
 
-    fun sendWatchTest() {
-        val current = mutableState.value
-        val draft = current.draft ?: return
-        val rule = draft.toRule(TEST_RULE_ID)
-        val event = if (current.editingRuleId != null) {
-            com.smsm.wristrelay.domain.NormalizedNotification(
-                packageName = draft.packageName,
-                channelId = draft.channelId,
-                title = "Wrist Relay 테스트",
-                body = "선택한 알림이 워치에 전달되는지 확인합니다.",
-                notificationKey = "rule-edit-test",
-                postedAt = clock.instant(),
-            )
-        } else {
-            current.captured.firstOrNull { it.id == current.selectedRecordId }?.notification ?: return
-        }
+    fun sendWatchTest(bridgeOnly: Boolean = false) {
+        if (mutableState.value.screen !in setOf(AppScreen.EDITOR, AppScreen.DIAGNOSTICS)) return
         cancelPendingWatchTest()
         watchTestJob = viewModelScope.launch {
             for (seconds in WATCH_TEST_DELAY_SECONDS downTo 1) {
@@ -212,15 +203,26 @@ class AppViewModel(
                 }
                 delay(1_000)
             }
-            runCatching { backend.sendWatchTest(rule, event) }
-                .onFailure { error ->
-                    mutableState.update { it.copy(watchTestCountdownSeconds = 0) }
-                    showFailure(error)
-                    return@launch
-                }
+            mutableState.update { it.copy(watchTestCountdownSeconds = 0, watchTestSending = true) }
+            val delivery = try {
+                backend.sendWatchTest(bridgeOnly)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                mutableState.update { it.copy(watchTestSending = false) }
+                showFailure(error)
+                return@launch
+            }
+            val status = when (delivery) {
+                RelayDelivery.WATCH_POSTED -> "워치 앱이 알림 게시를 응답했습니다. 워치 알림 목록과 진동을 확인하세요."
+                RelayDelivery.PHONE_POSTED -> "휴대폰에 게시했습니다. 워치에 없으면 Galaxy Wearable에서 Wrist Ping 알림을 확인하세요."
+                RelayDelivery.FALLBACK_POSTED -> "워치 앱 응답이 없어 휴대폰 알림으로 전환했습니다. 워치 앱·연결·알림 권한을 확인하세요."
+                RelayDelivery.PHONE_BLOCKED -> "게시하지 못했습니다. 휴대폰의 Wrist Ping 알림·채널을 허용해 주세요."
+            }
             mutableState.update {
-                it.copy(watchTestCountdownSeconds = 0, watchTestSent = true,
-                    watchTestConfirmed = false, message = "테스트 알림을 게시했습니다. 워치 수신을 확인해 주세요.")
+                it.copy(watchTestSending = false,
+                    watchTestSent = delivery != RelayDelivery.PHONE_BLOCKED,
+                    watchTestConfirmed = false, message = status)
             }
         }
     }
@@ -228,7 +230,7 @@ class AppViewModel(
     private fun cancelPendingWatchTest() {
         watchTestJob?.cancel()
         watchTestJob = null
-        mutableState.update { it.copy(watchTestCountdownSeconds = 0) }
+        mutableState.update { it.copy(watchTestCountdownSeconds = 0, watchTestSending = false) }
     }
 
     fun confirmWatchTest() {
@@ -290,7 +292,7 @@ class AppViewModel(
     fun redactedDiagnostics(): String {
         val current = mutableState.value
         return buildString {
-            appendLine("Wrist Relay 진단")
+            appendLine("Wrist Ping 진단")
             appendLine("앱 버전: ${backend.appVersion}")
             appendLine("알림 접근: ${current.readiness.listenerAccessGranted}")
             appendLine("알림 게시 권한: ${current.readiness.postNotificationsGranted}")
@@ -400,8 +402,8 @@ class AppViewModel(
     }
 
     companion object {
-        private const val TEST_RULE_ID = "preview-rule"
-        private const val WATCH_TEST_DELAY_SECONDS = 10
+
+
 
         fun factory(backend: AppBackend): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {

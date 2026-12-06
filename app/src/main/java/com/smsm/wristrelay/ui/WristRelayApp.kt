@@ -3,9 +3,17 @@
 package com.smsm.wristrelay.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,24 +23,20 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +48,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.res.painterResource
+import com.smsm.wristrelay.R
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.shadow
@@ -59,16 +66,6 @@ import com.smsm.wristrelay.domain.SmartRule
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-
-/*
- DIRECTION CONTRACT
- THESIS: Make the capture-to-watch path unmistakable; refuse a generic dashboard of cards.
- OWN-WORLD: Deep navy field, one mint signal seam, flat tonal planes, Wanted Sans.
- STORY: Ready state -> bounded capture -> smart condition -> verified watch pulse -> durable rule.
- FIRST VIEWPORT: Readiness truth, one-hour promise, one primary capture action.
- FORM: Operate mode. Seed: approved-spec-20260815.
- FINISH: Quiet, precise, trustworthy; every state explains the next safe action.
-*/
 
 @Composable
 fun WristRelayApp(
@@ -90,6 +87,9 @@ fun WristRelayApp(
     onOpenNotificationSettings: () -> Unit,
     onShareDiagnostics: () -> Unit,
     onDismissMessage: () -> Unit,
+    strongWatch: Boolean = false,
+    onStrongWatchChange: (Boolean) -> Unit = {},
+    onSendBridgeTest: () -> Unit = {},
 ) {
     WristRelayTheme {
         Scaffold(
@@ -115,6 +115,8 @@ fun WristRelayApp(
                         onRequestNotificationPermission,
                         onOpenNotificationSettings,
                         { onNavigate(AppScreen.DIAGNOSTICS) },
+                        strongWatch,
+                        onStrongWatchChange,
                     )
                     AppScreen.CAPTURE -> CaptureScreen(state, onCancelCapture, onChooseCaptured)
                     AppScreen.EDITOR -> RuleEditorScreen(
@@ -138,6 +140,8 @@ fun WristRelayApp(
                         onOpenNotificationSettings,
                         onRequestListenerReconnect,
                         onShareDiagnostics,
+                        onSendWatchTest,
+                        onSendBridgeTest,
                     )
                 }
                 if (state.busy) {
@@ -163,39 +167,59 @@ private fun HomeScreen(
     onRequestNotificationPermission: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onOpenDiagnostics: () -> Unit,
+    strongWatch: Boolean,
+    onStrongWatchChange: (Boolean) -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize().statusBarsPadding().testTag("home_screen"),
-        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 22.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(19.dp),
     ) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Wrist Relay", style = MaterialTheme.typography.titleMedium, color = DeepNavy)
-                Text("  ·  원하는 알림을 손목으로", style = MaterialTheme.typography.labelMedium, color = Muted)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.size(26.dp).background(Mint, RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) {
+                    Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.size(31.dp))
+                }
+                Text("Wrist Ping", style = MaterialTheme.typography.labelLarge, color = Muted)
             }
-            Text("알림 전달", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(top = 30.dp))
-            Text(
-                "감지 버튼을 누른 뒤 1시간 동안 새 알림만 살핍니다.",
-                color = Muted,
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.padding(top = 10.dp),
-            )
+            Spacer(Modifier.height(11.dp))
+            PageHeading("알림", "손목으로 받는 알림")
         }
-        item { SignalPanel(state) }
         item {
-            Button(
+            SignalPanel(state)
+        }
+        item {
+            PingButton(
                 onClick = onStartCapture,
                 enabled = state.readyToCapture && !state.busy,
-                modifier = Modifier.fillMaxWidth().height(58.dp).testTag("start_capture"),
-                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("start_capture"),
             ) {
-                Text(if (state.activeSession == null) "1시간 알림 감지" else "감지 화면으로 이동")
+                Text(if (state.activeSession == null) "＋  새 알림 감지" else "감지 화면 열기")
             }
         }
         item {
-            Text("준비 상태", style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.height(10.dp))
+            SectionLabel("워치")
+            PingGroup {
+                Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    PingTile("≋", Color(0xFF6350CD))
+                    Column(Modifier.weight(1f).padding(horizontal = 11.dp)) {
+                        Text("강한 워치 진동", style = MaterialTheme.typography.titleMedium)
+                        Text("두 번 길게 울림", color = Muted, style = MaterialTheme.typography.labelMedium)
+                    }
+                    PingSwitch(checked = strongWatch, onCheckedChange = onStrongWatchChange,
+                        modifier = Modifier.testTag("strong_watch_toggle").semantics {
+                            contentDescription = "강한 워치 진동"
+                        })
+                }
+            }
+            Text("켜면 선택한 알림의 제목과 본문을 연결된 워치로 보냅니다. 워치용 Wrist Ping과 알림 권한이 필요합니다. 연결되지 않으면 기본 알림 전달을 사용합니다.",
+                color = Muted, style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.padding(start = 15.dp, end = 10.dp, top = 7.dp))
+        }
+        item {
+            SectionLabel("준비 상태")
+            PingGroup {
             StatusLine("알림 접근", state.readiness.listenerAccessGranted,
                 if (state.readiness.listenerAccessGranted) "이 앱의 알림 접근 권한이 허용됨" else "이 앱의 알림 접근 권한이 허용되지 않음", onOpenListenerSettings)
             StatusLine("알림 게시", state.readiness.postNotificationsGranted,
@@ -216,7 +240,7 @@ private fun HomeScreen(
                     state.storageHealth.databaseReadable && state.storageHealth.cryptoReady -> "저장소 읽기와 암호화 왕복 검사 통과"
                     else -> "저장소 또는 암호화 검사 실패"
                 }, onOpenDiagnostics, actionLabel = "진단", successLabel = "정상")
-            PhoneSilentNote()
+            }
         }
         state.lastWatchTestConfirmedAt?.let { epoch ->
             item {
@@ -227,30 +251,57 @@ private fun HomeScreen(
         item {
             PrivacyNote()
         }
+        item {
+            Text("SMSM", Modifier.fillMaxWidth().padding(top = 2.dp),
+                color = Muted, style = MaterialTheme.typography.labelMedium,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
     }
 }
 
 @Composable
 private fun SignalPanel(state: AppUiState) {
     val active = state.activeSession != null
+    val ready = state.readyToCapture
+    val title = when {
+        active -> "알림 감지 중"
+        ready -> "알림 전달 준비됨"
+        state.storageHealth == null -> "저장소 확인 중"
+        !state.storageHealth.databaseReadable || !state.storageHealth.cryptoReady -> "저장소 검사 실패"
+        else -> "권한을 확인하세요"
+    }
     Row(
-        Modifier.fillMaxWidth().shadow(5.dp, RoundedCornerShape(24.dp)).background(NavySurface, RoundedCornerShape(24.dp)).padding(20.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(25.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFFF8FBFF), Color(0xFFD9E7FF), Color(0xFFD8DAF9))))
+            .border(1.dp, Color.White.copy(alpha = .8f), RoundedCornerShape(25.dp))
+            .padding(start = 18.dp, end = 14.dp, top = 15.dp, bottom = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(width = 5.dp, height = 54.dp).background(
-            if (state.readyToCapture) Color(0xFF4C7054) else Mint, RoundedCornerShape(3.dp)))
-        Column(Modifier.padding(start = 16.dp)) {
-            Text(when {
-                active -> "알림 감지 중"
-                state.readyToCapture -> "알림 전달 준비됨"
-                state.storageHealth == null -> "저장소 확인 중"
-                !state.storageHealth.databaseReadable || !state.storageHealth.cryptoReady -> "저장소 검사 실패"
-                else -> "설정 확인 필요"
-            }, style = MaterialTheme.typography.titleLarge)
-            Text(
-                if (active) formatRemaining(state.remainingSeconds) else "저장된 규칙 ${state.rules.count { it.enabled }}개",
-                color = Muted,
-            )
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.size(6.dp).background(if (active || ready) Color(0xFF228449) else Color(0xFFA96617), CircleShape))
+                Text("알림 전달", color = Color(0xFF405279), style = MaterialTheme.typography.labelMedium)
+            }
+            Text(title, style = MaterialTheme.typography.titleLarge, color = DeepNavy,
+                modifier = Modifier.padding(top = 5.dp, bottom = 3.dp))
+            Text(if (active) formatRemaining(state.remainingSeconds) else "활성 규칙 ${state.rules.count { it.enabled }}개",
+                color = Color(0xFF405279), style = MaterialTheme.typography.bodyMedium)
+        }
+        Canvas(Modifier.size(94.dp, 79.dp)) {
+            val unit = size.width / 100f
+            fun pt(x: Float, y: Float) = Offset(x * unit, y * unit)
+            fun rect(x: Float, y: Float, w: Float, h: Float, r: Float, c: Color) =
+                drawRoundRect(c, pt(x,y), Size(w*unit,h*unit), androidx.compose.ui.geometry.CornerRadius(r*unit))
+            drawCircle(Color.White.copy(alpha = .55f), 38 * unit, pt(53f,42f))
+            drawCircle(Color.White.copy(alpha = .86f), 32 * unit, pt(53f,42f), style = Stroke(unit))
+            rect(42f, 2f, 24f, 80f, 9f, Color(0xFF8DA7E3))
+            rect(32f, 19f, 44f, 46f, 13f, Color(0xFF23365E))
+            rect(35f, 22f, 38f, 40f, 10f, Color(0xFFF6FBFF))
+            rect(75f, 33f, 5f, 12f, 2f, Color(0xFF23365E))
+            drawOval(brush = Brush.linearGradient(listOf(Color(0xFF7FAEFF), Color(0xFF005DCD)), pt(47f,32f), pt(62f,53f)),
+                topLeft = pt(46f, 31f), size = Size(16*unit,21*unit))
+            drawCircle(Color(0xFF4066B8), 2.4f * unit, pt(87f, 19f))
+            drawCircle(Color(0xFF6484D0), 1.6f * unit, pt(23f, 60f))
         }
     }
 }
@@ -259,18 +310,23 @@ private fun SignalPanel(state: AppUiState) {
 private fun StatusLine(label: String, ok: Boolean, detail: String, onAction: () -> Unit,
                        actionLabel: String = "설정", successLabel: String = "허용") {
     Row(
-        Modifier.fillMaxWidth().clickable(enabled = !ok, onClick = onAction).padding(vertical = 12.dp),
+        Modifier.fillMaxWidth().clickable(enabled = !ok, role = Role.Button,
+            interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onAction)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier.size(10.dp).background(if (ok) Color(0xFF4C7054) else Danger, CircleShape),
-        )
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text(label, fontWeight = FontWeight.SemiBold)
-            Text(detail, color = Muted, style = MaterialTheme.typography.bodyMedium)
+        Column(Modifier.weight(1f).padding(end = 10.dp)) {
+            Text(label, style = MaterialTheme.typography.titleMedium)
+            Text(detail, color = Muted, style = MaterialTheme.typography.labelMedium)
         }
-        Text(if (ok) successLabel else actionLabel, color = if (ok) Color(0xFF36563E) else Danger, fontWeight = FontWeight.SemiBold)
+        Text(if (ok) successLabel else actionLabel, color = if (ok) Color(0xFF20683B) else Mint,
+            style = MaterialTheme.typography.labelLarge)
+        if (!ok) {
+            Spacer(Modifier.width(5.dp))
+            PingChevron()
+        }
     }
+    Hairline()
 }
 
 private fun listenerStatusDetail(state: AppUiState): String = when {
@@ -290,17 +346,16 @@ private fun CaptureScreen(
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 20.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("새 알림 감지 중", style = MaterialTheme.typography.headlineMedium)
-                Text(formatRemaining(state.remainingSeconds), color = Mint, style = MaterialTheme.typography.titleLarge)
+                PageHeading("알림 감지", formatRemaining(state.remainingSeconds))
             }
-            TextButton(onClick = onCancelCapture) { Text("취소·삭제", color = Danger) }
+            PingLink(onClick = onCancelCapture) { Text("취소·삭제", color = Danger) }
         }
         Text(
             "이 버튼을 누른 뒤 생긴 알림만 표시합니다. 같은 상시 알림의 반복 갱신은 한 번만 기록합니다.",
             color = Muted,
             modifier = Modifier.padding(vertical = 16.dp),
         )
-        HorizontalDivider(color = NavyRaised)
+        Hairline(0)
         if (state.captured.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -344,19 +399,19 @@ private fun RuleEditorScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
-            TextButton(onClick = onCancel, contentPadding = PaddingValues(0.dp)) {
-                Text(if (state.editingRuleId == null) "감지 목록으로" else "규칙 목록으로")
+            PingLink(onClick = onCancel, contentPadding = PaddingValues(0.dp)) {
+                Text(if (state.editingRuleId == null) "‹ 감지 목록" else "‹ 규칙")
             }
-            Text(if (state.editingRuleId == null) "스마트 조건" else "규칙 수정", style = MaterialTheme.typography.headlineMedium)
+            PageHeading(if (state.editingRuleId == null) "새 규칙" else "규칙 수정")
             Text("기기 코드가 달라도 제목·본문·채널을 조합해 찾습니다.", color = Muted, modifier = Modifier.padding(top = 6.dp))
         }
         item {
-            OutlinedTextField(
+            PingField(
                 value = draft.name,
                 onValueChange = { value -> onUpdateDraft { it.copy(name = value.take(80)) } },
-                label = { Text("규칙 이름") },
+                label = "규칙 이름",
                 modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
+
             )
         }
         item {
@@ -388,19 +443,16 @@ private fun RuleEditorScreen(
         }
         item {
             Text("워치 전달 테스트", style = MaterialTheme.typography.titleLarge)
-            Text("10초 후 알림을 보냅니다. ‘스마트 기기 선택’이면 그 사이 휴대폰을 잠그세요. 화면을 켜둔 채 확인하려면 Galaxy Wearable에서 ‘항상 두 기기에 표시’를 선택하세요. 진동 방식은 워치 설정을 따릅니다.", color = Muted, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
+            Text("${WATCH_TEST_DELAY_SECONDS}초 후 테스트 알림을 보냅니다. Galaxy Wearable에서 휴대폰 사용 중 워치 알림을 보내지 않도록 설정했다면, 버튼을 누른 뒤 휴대폰을 잠그세요.", color = Muted, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
         }
         item {
-            OutlinedButton(onClick = onSendWatchTest, enabled = state.watchTestCountdownSeconds == 0,
-                modifier = Modifier.fillMaxWidth().height(54.dp)) {
-                Text(if (state.watchTestCountdownSeconds > 0) "${state.watchTestCountdownSeconds}초 후 전송 · 화면을 잠그세요" else "10초 후 테스트 알림 보내기")
-            }
+            WatchTestButton(state, onSendWatchTest)
         }
         if (state.watchTestSent && !state.watchTestConfirmed) {
             item {
                 Column(Modifier.fillMaxWidth().border(1.dp, Mint, RoundedCornerShape(18.dp)).padding(16.dp)) {
                     Text("워치에서 알림을 받으셨나요?", style = MaterialTheme.typography.titleMedium)
-                    Button(onClick = onConfirmWatchTest, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) { Text("네, 워치에서 받았습니다") }
+                    PingButton(onClick = onConfirmWatchTest, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) { Text("네, 워치에서 받았습니다") }
                 }
             }
         }
@@ -408,13 +460,26 @@ private fun RuleEditorScreen(
             item { Text("워치 알림 수신 · 사용자가 직접 확인", color = Mint, fontWeight = FontWeight.SemiBold) }
         }
         item {
-            Button(
+            PingButton(
                 onClick = onSaveRule,
                 enabled = state.watchTestConfirmed && draft.name.isNotBlank() && draft.hasUsableCondition(),
-                modifier = Modifier.fillMaxWidth().height(58.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
             ) { Text(if (state.editingRuleId == null) "규칙 저장" else "수정 내용 저장") }
         }
         item { PrivacyNote() }
+    }
+}
+
+@Composable
+private fun WatchTestButton(state: AppUiState, onSend: () -> Unit) {
+    PingButton(filled = false, onClick = onSend,
+        enabled = !state.watchTestSending && state.watchTestCountdownSeconds == 0,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("watch_test_button")) {
+        Text(when {
+            state.watchTestSending -> "알림 전송 확인 중"
+            state.watchTestCountdownSeconds > 0 -> "${state.watchTestCountdownSeconds}초 후 전송"
+            else -> "${WATCH_TEST_DELAY_SECONDS}초 후 테스트 알림 보내기"
+        })
     }
 }
 
@@ -429,7 +494,7 @@ private fun ConditionField(
     Column(Modifier.fillMaxWidth().background(NavySurface, RoundedCornerShape(18.dp)).padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            Switch(
+            PingSwitch(
                 checked = enabled,
                 onCheckedChange = onEnabled,
                 modifier = Modifier.semantics {
@@ -439,7 +504,7 @@ private fun ConditionField(
             )
         }
         if (onValue != null) {
-            OutlinedTextField(value = value, onValueChange = { onValue(it.take(200)) }, enabled = enabled, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            PingField(value = value, onValueChange = { onValue(it.take(200)) }, enabled = enabled, modifier = Modifier.fillMaxWidth())
         } else {
             Text(value.ifBlank { "채널 정보 없음" }, color = Muted, modifier = Modifier.padding(top = 4.dp))
         }
@@ -455,17 +520,39 @@ private fun RulesScreen(
     onStartCapture: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 20.dp)) {
-        Text("전달 규칙", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 22.dp))
-        Text("조건이 맞을 때만 알림을 게시해 워치로 전달합니다.", color = Muted, modifier = Modifier.padding(top = 6.dp, bottom = 16.dp))
+        Row(Modifier.fillMaxWidth().padding(top = 30.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { PageHeading("규칙") }
+            if (state.readyToCapture || state.activeSession != null) {
+                PingLink(onStartCapture, contentPadding = PaddingValues(8.dp)) { Text("＋ 추가") }
+            }
+        }
+        Text("워치로 보낼 알림을 골라 두세요.", color = Muted,
+            style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 21.dp))
         if (state.rules.isEmpty()) {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("아직 규칙이 없습니다", style = MaterialTheme.typography.titleLarge)
-                    Button(onClick = onStartCapture, modifier = Modifier.padding(top = 14.dp)) { Text("첫 알림 감지") }
+            SectionLabel("전달 규칙")
+            PingGroup {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.size(54.dp).background(Color(0xFFE6EEFF), CircleShape),
+                        contentAlignment = Alignment.Center) { NavGlyph(AppScreen.RULES, true) }
+                    Text("아직 규칙이 없습니다", style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.padding(top = 13.dp))
+                    Text("알림 하나를 감지해 첫 규칙을 만들 수 있습니다.", color = Muted,
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.padding(top = 5.dp, bottom = 8.dp))
+                    if (state.readyToCapture || state.activeSession != null) {
+                        PingLink(onClick = onStartCapture) { Text("첫 알림 감지") }
+                    } else {
+                        Text("먼저 홈에서 알림 권한을 설정하세요.", color = Mint,
+                            style = MaterialTheme.typography.labelMedium)
+                    }
                 }
             }
         } else {
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SectionLabel("저장된 규칙  ·  ${state.rules.size}")
+            LazyColumn(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)),
+                contentPadding = PaddingValues(bottom = 24.dp)) {
                 items(state.rules, key = { it.id }) { rule -> RuleRow(rule, onSetEnabled, onEdit, onDelete) }
             }
         }
@@ -475,35 +562,26 @@ private fun RulesScreen(
 @Composable
 private fun RuleRow(rule: SmartRule, onSetEnabled: (String, Boolean) -> Unit, onEdit: (String) -> Unit, onDelete: (String) -> Unit) {
     var confirmDelete by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().background(NavySurface, RoundedCornerShape(18.dp)).padding(16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(rule.name, style = MaterialTheme.typography.titleMedium)
-                Text("워치 알림 전달", color = Mint, style = MaterialTheme.typography.labelLarge)
+    Column(Modifier.fillMaxWidth().background(NavySurface)) {
+        Row(Modifier.padding(start = 14.dp, end = 9.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            PingTile("≡")
+            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                Text(rule.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(smartConditionSummary(rule), color = Muted, style = MaterialTheme.typography.labelMedium,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            Switch(
-                checked = rule.enabled,
-                onCheckedChange = { onSetEnabled(rule.id, it) },
-                modifier = Modifier.semantics {
-                    contentDescription = "${rule.name} 규칙 사용"
-                    stateDescription = if (rule.enabled) "사용 중" else "사용 안 함"
-                },
-            )
+            PingSwitch(checked = rule.enabled, onCheckedChange = { onSetEnabled(rule.id, it) },
+                modifier = Modifier.semantics { contentDescription = "${rule.name} 규칙 사용" })
         }
-        Text(smartConditionSummary(rule), color = Muted, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TextButton(onClick = { onEdit(rule.id) }) { Text("수정") }
-            TextButton(onClick = { confirmDelete = true }) { Text("삭제", color = Danger) }
+        Row(Modifier.padding(start = 51.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            PingLink(onClick = { onEdit(rule.id) }) { Text("수정") }
+            PingLink(onClick = { confirmDelete = true }) { Text("삭제", color = Danger) }
         }
+        Hairline(55)
     }
     if (confirmDelete) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text("규칙을 삭제할까요?") },
-            text = { Text("이 알림은 더 이상 워치로 전달되지 않습니다.") },
-            confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete(rule.id) }) { Text("삭제", color = Danger) } },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("취소") } },
-        )
+        PingDeleteDialog(onDismiss = { confirmDelete = false },
+            onConfirm = { confirmDelete = false; onDelete(rule.id) })
     }
 }
 
@@ -514,6 +592,8 @@ private fun DiagnosticsScreen(
     onOpenNotificationSettings: () -> Unit,
     onRequestListenerReconnect: () -> Unit,
     onShareDiagnostics: () -> Unit,
+    onSendWatchTest: () -> Unit,
+    onSendBridgeTest: () -> Unit,
 ) {
     LazyColumn(
         Modifier.fillMaxSize().statusBarsPadding(),
@@ -521,20 +601,45 @@ private fun DiagnosticsScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            Text("진단", style = MaterialTheme.typography.headlineMedium)
-            Text("개인 알림 내용은 표시하거나 공유하지 않습니다.", color = Muted, modifier = Modifier.padding(top = 6.dp))
+            Spacer(Modifier.height(10.dp))
+            PageHeading("설정", "권한과 워치 알림 연결을 관리합니다.")
         }
         item {
+            SectionLabel("워치 수신 테스트")
+            WatchTestButton(state, onSendWatchTest)
+            PingButton(filled = false, onClick = onSendBridgeTest,
+                enabled = !state.watchTestSending && state.watchTestCountdownSeconds == 0,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                Text("기본 전달만 테스트")
+            }
+            Text("현재 전달 방식과 Galaxy Wearable 기본 전달을 비교할 수 있습니다. 두 테스트 모두 ${WATCH_TEST_DELAY_SECONDS}초 후 시작합니다.",
+                color = Muted, style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp))
+        }
+        item {
+            SectionLabel("시스템")
+            PingGroup {
+                SettingsAction("알림 접근 설정", "✓", onOpenListenerSettings)
+                Hairline(56)
+                SettingsAction("앱 알림·채널 설정", "•", onOpenNotificationSettings)
+                Hairline(56)
+                SettingsAction("감지 서비스 재연결", "↻", onRequestListenerReconnect,
+                    enabled = state.readiness.listenerAccessGranted && !state.readiness.listenerConnected)
+            }
+        }
+        item {
+            SectionLabel("연결 상태")
+            PingGroup {
             DiagnosticLine("알림 접근", if (state.readiness.listenerAccessGranted) "허용" else "차단", state.readiness.listenerAccessGranted)
             DiagnosticLine("알림 게시", if (state.readiness.postNotificationsGranted) "허용" else "차단", state.readiness.postNotificationsGranted)
             DiagnosticLine("앱 알림", if (state.readiness.appNotificationsEnabled) "허용" else "차단", state.readiness.appNotificationsEnabled)
             DiagnosticLine("리스너 연결", if (state.readiness.listenerConnected) "연결됨" else "연결 안 됨", state.readiness.listenerConnected)
-            Text(listenerStatusDetail(state), color = Muted, style = MaterialTheme.typography.bodyMedium)
+            Text(listenerStatusDetail(state), color = Muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 15.dp, vertical = 5.dp))
             Text("마지막 이벤트: ${when (state.listenerEvent) {
                 ListenerEvent.NEVER -> "이 실행 중 콜백 없음"
                 ListenerEvent.CONNECTED -> "연결 콜백"
                 ListenerEvent.DISCONNECTED -> "연결 해제 또는 서비스 종료"
-            }}", color = Muted, style = MaterialTheme.typography.bodyMedium)
+            }}", color = Muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 15.dp, vertical = 5.dp))
             DiagnosticLine("알림 채널", if (state.readiness.blockedPresetChannels.isEmpty()) "사용 가능" else "차단 또는 진동 꺼짐", state.readiness.blockedPresetChannels.isEmpty())
             DiagnosticLine("저장소 읽기", state.storageHealth?.databaseReadable?.let { if (it) "검사 통과" else "검사 실패" } ?: "확인 중", state.storageHealth?.databaseReadable)
             DiagnosticLine("암호화 왕복", state.storageHealth?.cryptoReady?.let { if (it) "검사 통과" else "검사 실패" } ?: "확인 중", state.storageHealth?.cryptoReady)
@@ -543,55 +648,104 @@ private fun DiagnosticsScreen(
             state.listenerFailureType?.let { Text("리스너 오류: $it", color = Danger) }
             DiagnosticLine("저장된 규칙", "${state.rules.size}개", null)
             DiagnosticLine("임시 기록", "${state.captured.size}개", null)
+            }
         }
         item {
-            OutlinedButton(onClick = onOpenListenerSettings, modifier = Modifier.fillMaxWidth()) { Text("알림 접근 설정") }
-            OutlinedButton(onClick = onRequestListenerReconnect, enabled = state.readiness.listenerAccessGranted && !state.readiness.listenerConnected,
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("감지 서비스 재연결 요청") }
-            OutlinedButton(onClick = onOpenNotificationSettings, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("앱 알림·채널 설정") }
+            SectionLabel("지원")
+            PingGroup { SettingsAction("개인정보 제외 진단 공유", "↑", onShareDiagnostics) }
         }
-        item {
-            Button(onClick = onShareDiagnostics, modifier = Modifier.fillMaxWidth().height(54.dp)) { Text("개인정보 제외 진단 공유") }
-        }
-        item { PrivacyNote() }
+        item { PrivacyNote(); PhoneSilentNote() }
+        item { Text("SMSM", color = Muted, style = MaterialTheme.typography.labelMedium,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth()) }
+    }
+}
+
+@Composable
+private fun SettingsAction(label: String, glyph: String, action: () -> Unit, enabled: Boolean = true) {
+    Row(Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button,
+        indication = null, interactionSource = remember { MutableInteractionSource() }, onClick = action)
+        .padding(horizontal = 13.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        PingTile(glyph, if (enabled) Mint else Color(0xFF757580))
+        Text(label, Modifier.weight(1f).padding(horizontal = 11.dp), color = if (enabled) DeepNavy else Muted,
+            style = MaterialTheme.typography.titleMedium)
+        if (enabled) PingChevron()
     }
 }
 
 @Composable
 private fun DiagnosticLine(label: String, value: String, ok: Boolean?) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f))
+    Row(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.titleMedium)
         Text(value, color = when (ok) { true -> Color(0xFF36563E); false -> Danger; null -> Muted }, fontWeight = FontWeight.SemiBold)
     }
+    Hairline()
 }
 
 @Composable
 private fun AppNavigation(selected: AppScreen, onNavigate: (AppScreen) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp)
-            .shadow(12.dp, RoundedCornerShape(30.dp))
-            .background(DeepNavy, RoundedCornerShape(30.dp)).padding(6.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-    ) {
-        listOf(AppScreen.HOME to "홈", AppScreen.RULES to "규칙", AppScreen.DIAGNOSTICS to "진단").forEach { (screen, label) ->
-            val active = selected == screen
-            Column(
-                Modifier.weight(1f).background(if (active) Color(0xFF45453E) else Color.Transparent, RoundedCornerShape(24.dp))
-                    .clickable { onNavigate(screen) }.padding(vertical = 14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(label, color = if (active) Color.White else Color(0xFFD0CDC5), style = MaterialTheme.typography.labelLarge)
+    val shape = RoundedCornerShape(34.dp)
+    Box(Modifier.fillMaxWidth().background(Mist).navigationBarsPadding().padding(horizontal = 27.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.fillMaxWidth().shadow(7.dp, shape, ambientColor = Color(0xFF727287), spotColor = Color(0xFF727287))
+                .clip(shape).background(Brush.verticalGradient(listOf(Color.White, Color(0xFFF9F9FD))))
+                .border(1.dp, Color.White, shape).padding(5.dp).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            listOf(AppScreen.HOME to "홈", AppScreen.RULES to "규칙", AppScreen.DIAGNOSTICS to "설정").forEach { (screen, label) ->
+                val active = selected == screen
+                Column(
+                    Modifier.weight(1f).clip(CircleShape)
+                        .background(if (active) Color(0xFFE6EEFD) else Color.Transparent)
+                        .selectable(selected = active, role = Role.Tab, indication = null,
+                            interactionSource = remember { MutableInteractionSource() }, onClick = { onNavigate(screen) })
+                        .padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(1.dp),
+                ) {
+                    NavGlyph(screen, active)
+                    Text(label, color = if (active) Mint else DeepNavy, style = MaterialTheme.typography.labelMedium)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun NavGlyph(active: Boolean) {
+private fun NavGlyph(screen: AppScreen, active: Boolean) {
     Canvas(Modifier.size(22.dp)) {
         val color = if (active) Mint else Muted
-        drawCircle(color.copy(alpha = if (active) 0.22f else 0.08f), size.minDimension / 2)
-        drawCircle(color, size.minDimension / 5)
+        val u = size.width / 24
+        val w = 1.9f * u
+        fun line(x: Int, y: Int, x2: Int, y2: Int) =
+            drawLine(color, Offset(x*u, y*u), Offset(x2*u, y2*u), w, StrokeCap.Round)
+        when (screen) {
+            AppScreen.HOME -> {
+                val house = Path().apply {
+                    moveTo(3*u, 11*u); lineTo(12*u, 3*u); lineTo(21*u, 11*u)
+                    lineTo(18*u, 11*u); lineTo(18*u, 21*u); lineTo(6*u, 21*u)
+                    lineTo(6*u, 11*u); close()
+                }
+                drawPath(house, color, style = Stroke(w))
+            }
+            AppScreen.RULES -> {
+                for (y in listOf(6, 12, 18)) {
+                    drawCircle(color, u, Offset(4*u, y*u))
+                    line(8, y, 20, y)
+                }
+            }
+            else -> {
+                drawCircle(color, 7f*u, Offset(12*u,12*u), style = Stroke(w))
+                drawCircle(color, 2.6f*u, Offset(12*u,12*u), style = Stroke(w))
+                for (i in 0..7) {
+                    val angle = i * Math.PI / 4
+                    val x = kotlin.math.cos(angle).toFloat()
+                    val y = kotlin.math.sin(angle).toFloat()
+                    drawLine(color, Offset((12 + 7*x)*u, (12 + 7*y)*u),
+                        Offset((12 + 10*x)*u, (12 + 10*y)*u), w, StrokeCap.Round)
+                }
+            }
+        }
     }
 }
 
@@ -617,7 +771,7 @@ private fun PhoneSilentNote() {
     Column(Modifier.fillMaxWidth().background(NavySurface, RoundedCornerShape(18.dp)).padding(16.dp)) {
         Text("휴대폰은 조용히", color = Mint, fontWeight = FontWeight.SemiBold)
         Text(
-            "Galaxy Wearable › 워치 설정 › 알림에서 ‘휴대전화 알림 무음’을 켜면 착용 중에는 워치만 울립니다.",
+            "기본 전달에서는 Galaxy Wearable의 ‘휴대전화 알림 무음’을 사용할 수 있습니다. 강한 모드로 전달하면 휴대전화에는 무음으로 남습니다.",
             color = Muted,
             modifier = Modifier.padding(top = 4.dp),
         )

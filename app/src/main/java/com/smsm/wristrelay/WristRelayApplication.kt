@@ -13,7 +13,7 @@ import com.smsm.wristrelay.data.CryptoManager
 import com.smsm.wristrelay.data.EncryptedRepository
 import com.smsm.wristrelay.data.EncryptedRepositoryProvider
 import com.smsm.wristrelay.data.WorkManagerCleanupScheduler
-import com.smsm.wristrelay.domain.NormalizedNotification
+import com.smsm.wristrelay.notifications.RelayDelivery
 import com.smsm.wristrelay.domain.SmartRule
 import com.smsm.wristrelay.notifications.ListenerPipeline
 import com.smsm.wristrelay.notifications.NotificationAccess
@@ -61,7 +61,7 @@ class WristRelayApplication : Application(),
     override val encryptedRepository: EncryptedRepository by lazy {
         EncryptedRepository(database, CryptoManager(), clock, cleanupScheduler)
     }
-    private val publisher by lazy { RelayNotificationPublisher(this) }
+    private val publisher by lazy { RelayNotificationPublisher(this, directScope = notificationScope) }
     private val access by lazy { NotificationAccess(this) }
     private val preferences by lazy {
         getSharedPreferences(PREFERENCES_NAME, MODE_PRIVATE)
@@ -149,9 +149,8 @@ class WristRelayApplication : Application(),
 
     override suspend fun deleteRule(ruleId: String) = encryptedRepository.deleteRule(ruleId)
 
-    override fun sendWatchTest(rule: SmartRule, event: NormalizedNotification) {
-        publisher.publish(rule, event)
-    }
+    override suspend fun sendWatchTest(bridgeOnly: Boolean): RelayDelivery =
+        publisher.deliver("Wrist Ping 테스트", "워치 알림 전달을 확인하는 테스트입니다.", bridgeOnly)
 
     override fun recordWatchTestConfirmed() {
         preferences.edit { putLong(KEY_LAST_WATCH_TEST, clock.millis()) }

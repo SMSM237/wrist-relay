@@ -8,6 +8,9 @@ import com.smsm.wristrelay.domain.NormalizedNotification
 import com.smsm.wristrelay.domain.SmartRule
 import com.smsm.wristrelay.domain.VibrationPreset
 import java.time.Instant
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -61,7 +64,7 @@ class RelayNotificationPublisherTest {
         publisher.publish(openDoorRule(), openDoorEvent())
 
         val notification = manager.activeNotifications.single().notification
-        assertEquals(0xFF97543C.toInt(), notification.color)
+        assertEquals(0xFF0062D0.toInt(), notification.color)
         assertEquals(0, notification.flags and Notification.FLAG_LOCAL_ONLY)
         assertEquals(Notification.VISIBILITY_PRIVATE, notification.visibility)
         assertNotNull(notification.publicVersion)
@@ -72,6 +75,70 @@ class RelayNotificationPublisherTest {
         ).joinToString(" ")
         assertFalse(publicText.contains("차량"))
         assertFalse(publicText.contains("열렸습니다"))
+    }
+
+    @Test
+    fun acknowledgedDirectDeliveryPostsLocalOnlyOnPhone() {
+        assertDirectRouting(acknowledged = true)
+    }
+
+    @Test
+    fun unavailableCompanionLeavesTheOriginalBridgeEnabled() {
+        assertDirectRouting(acknowledged = false)
+    }
+
+    @Test
+    fun disablingPhoneVibrationDoesNotDisableDirectWatch() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        publisher.ensureChannels()
+        val id = RelayNotificationPublisher.channelId(VibrationPreset.SHORT_ONCE)
+        manager.createNotificationChannel(manager.getNotificationChannel(id).apply { enableVibration(false) })
+        val direct = RelayNotificationPublisher(context, sendToWatch = { _, _, _ -> true })
+        DirectWatchRelay.setEnabled(context, true)
+        try {
+            assertEquals(RelayDelivery.WATCH_POSTED, direct.deliver("Test", "Watch"))
+            assertTrue(manager.activeNotifications.single().notification.flags and Notification.FLAG_LOCAL_ONLY != 0)
+        } finally {
+            DirectWatchRelay.setEnabled(context, false)
+        }
+    }
+
+    @Test
+    fun bridgingTestBypassesDirectMode() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val direct = RelayNotificationPublisher(context, sendToWatch = { _, _, _ -> error("Must not call watch app") })
+        DirectWatchRelay.setEnabled(context, true)
+        try {
+            assertEquals(RelayDelivery.PHONE_POSTED, direct.deliver("Test", "Bridge", bridgeOnly = true))
+            assertEquals(0, manager.activeNotifications.single().notification.flags and Notification.FLAG_LOCAL_ONLY)
+        } finally {
+            DirectWatchRelay.setEnabled(context, false)
+        }
+    }
+
+    private fun assertDirectRouting(acknowledged: Boolean) {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        var offered = false
+        val directPublisher = RelayNotificationPublisher(
+            context = context,
+            notificationIdProvider = { 7349 },
+            directScope = CoroutineScope(Dispatchers.Unconfined),
+            sendToWatch = { _, title, body ->
+                assertEquals(openDoorEvent().title, title)
+                assertEquals(openDoorEvent().body, body)
+                offered = true
+                acknowledged
+            },
+        )
+        DirectWatchRelay.setEnabled(context, true)
+        try {
+            directPublisher.publish(openDoorRule(), openDoorEvent())
+            assertTrue(offered)
+            val flags = manager.activeNotifications.single().notification.flags
+            assertEquals(acknowledged, flags and Notification.FLAG_LOCAL_ONLY != 0)
+        } finally {
+            DirectWatchRelay.setEnabled(context, false)
+        }
     }
 
     private fun openDoorEvent() = NormalizedNotification(
