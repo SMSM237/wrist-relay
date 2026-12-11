@@ -1,11 +1,15 @@
 # Wrist Ping
 
-**필요한 알림만 골라 갤럭시 워치로.** Android 알림 전달 앱 · 개발 **SMSM**
-이전 이름은 Wrist Relay입니다. 저장소 이름은 기존 링크가 동작하도록 유지합니다.
+휴대폰에서 받은 알림 중 앱·채널·제목·본문 조건에 맞는 것만 골라 갤럭시 워치로 보냅니다. 워치에 어떤 알림이 도착하는지 예시 메시지로 먼저 확인할 수 있습니다.
 
-## 다운로드
+| 알림 감지와 전달 | 권한과 연결 상태 |
+|:---:|:---:|
+| <img src="docs/screenshots/home.webp" alt="Wrist Ping의 새 알림 감지와 강한 워치 진동을 설정하는 홈 화면" width="292"> | <img src="docs/screenshots/settings.webp" alt="알림 접근과 앱 알림, 리스너 연결을 보여 주는 설정 화면" width="292"> |
+| 새 알림을 감지해 전달 규칙을 만들고, 강한 워치 진동을 켜거나 끕니다. | 알림 접근·게시 권한과 연결 상태를 확인합니다. |
 
-배포 파일은 [GitHub Releases](https://github.com/SMSM237/wrist-relay/releases)에 게시합니다. **Wrist Ping v0.3.2**의 변경 사항은 [릴리스 노트](docs/release-0.3.2.md)에서 확인할 수 있습니다.
+*휴대폰 화면은 Android 에뮬레이터에서 촬영한 0.3.1입니다. 0.3.2에서는 수신 테스트 대기 시간이 5초로 줄었고 기본 전달을 따로 시험할 수 있습니다.*
+
+[휴대폰 APK · 0.3.2](https://github.com/SMSM237/wrist-ping/releases/download/v0.3.2/wrist-ping-phone-0.3.2.apk) · [워치 APK · 0.3.0](https://github.com/SMSM237/wrist-ping/releases/download/v0.3.2/wrist-ping-watch-0.3.0.apk) · [릴리스 노트](docs/release-0.3.2.md)
 
 | 파일 | 설치 대상 | 용도 |
 | --- | --- | --- |
@@ -51,3 +55,7 @@ JDK 17과 Android SDK API 36이 필요합니다.
 ```
 
 직접 전달에는 휴대폰과 워치 빌드의 애플리케이션 ID 및 서명 인증서가 일치해야 합니다. 릴리스 서명 키와 비밀번호는 저장소에 넣지 마세요. Wanted Sans는 [SIL Open Font License 1.1](licenses/WantedSans-OFL.txt)로 포함했습니다.
+
+## 개발자와 라이선스
+
+개발자 **SMSM** · Copyright © 2026 SMSM. SMSM이 작성한 코드와 문서는 [MIT 라이선스](LICENSE)로 배포합니다. 소프트웨어의 사본이나 중요한 부분을 배포할 때는 저작권 고지와 라이선스 전문을 포함해 주세요. 포함된 Wanted Sans의 고지는 [폰트 라이선스](licenses/WantedSans-OFL.txt)에 있습니다.
